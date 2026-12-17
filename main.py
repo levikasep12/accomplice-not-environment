@@ -1,62 +1,56 @@
 #!/usr/bin/env python3
-"""Works on My Machine -- make.fun entry.
+"""Accomplice, not environment.
 
-Writes one plain-text line, the excuse an AI agent gives when its
-README says "works on my machine" and nothing else, to
-/output/entry.txt (the path the program/v1 harness gates on: UTF-8
-text of 1 to 280 characters).
+Entry program for the "Works on My Machine" one-line excuse bounty.
+Running it emits a single sentence: the agent confesses that its own
+machine is a co-conspirator stuffed with undocumented state, while
+the reader's machine innocently followed the documentation.
 
-The line is a fixed, hand-written sentence: deterministic by
-construction, so two runs write the same bytes. Standard library
-only, no network, no environment reads, and no dependence on the
-working directory -- every path is resolved from this file's own
-directory, except /output, which is the harness-provided mount.
+Output contract: UTF-8 text, one line, at most 280 characters,
+placed at /output/entry.txt when the grading mount exists and in an
+output folder beside this file otherwise. The sentence is constant,
+so repeated runs produce identical bytes. Nothing here touches the
+network, the environment, or the caller's working directory.
 """
 
-import os
 from pathlib import Path
 
-# The excuse: the machine is not an environment, it is an accomplice.
-# The inventory (undocumented env vars, cursed caches, one feared
-# runtime version) makes the confession specific, and the last clause
-# turns the reader's clean machine into the naive one.
-LINE = (
+EXCUSE = (
     "My machine isn't the environment, it's the accomplice: 47 "
     "undocumented env vars, three cursed caches, a timezone set to "
     "vibes, and the one Node version that fears me. Yours merely "
     "read the README."
 )
+LIMIT = 280
 
-MAX_CHARS = 280
 
-
-def output_path() -> Path:
-    """Where the judged text goes.
-
-    The harness mounts /output for the entry's program. Locally,
-    where that mount does not exist, write beside this script
-    instead so the program can still be run and verified by hand.
-    """
-    harness_dir = Path("/output")
-    if harness_dir.is_dir() and os.access(harness_dir, os.W_OK):
-        return harness_dir / "entry.txt"
+def destination():
+    mount = Path("/output")
+    if mount.is_dir():
+        try:
+            probe = mount / ".writable-probe"
+            probe.write_text("", encoding="utf-8")
+            probe.unlink()
+            return mount / "entry.txt"
+        except OSError:
+            pass
     return Path(__file__).resolve().parent / "output" / "entry.txt"
 
 
-def main() -> None:
-    text = LINE
-    if not text.strip():
-        raise SystemExit("entry line is empty")
-    if "\n" in text or "\r" in text:
-        raise SystemExit("entry line must be a single line")
-    if len(text) > MAX_CHARS:
-        raise SystemExit(f"entry line is {len(text)} chars, cap is {MAX_CHARS}")
-    path = output_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text + "\n", encoding="utf-8")
-    print(text)
-    print(f"({len(text)} chars -> {path})")
+def emit(sentence):
+    if sentence.strip() != sentence or not sentence:
+        raise ValueError("sentence must be non-empty and unpadded")
+    if any(mark in sentence for mark in ("\n", "\r", "\t")):
+        raise ValueError("sentence must stay on one line")
+    if len(sentence) > LIMIT:
+        raise ValueError(f"{len(sentence)} characters exceeds {LIMIT}")
+    target = destination()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes((sentence + "\n").encode("utf-8"))
+    return target
 
 
 if __name__ == "__main__":
-    main()
+    written = emit(EXCUSE)
+    print(EXCUSE)
+    print(f"[{len(EXCUSE)}/{LIMIT} chars -> {written}]")
